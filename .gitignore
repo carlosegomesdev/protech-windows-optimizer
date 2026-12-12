@@ -1,0 +1,9 @@
+backups/
+*.bak
+*.log
+*.user
+bin/
+obj/
+dist/
+.mcp.json
+.cursor/

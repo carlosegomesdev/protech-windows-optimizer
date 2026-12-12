@@ -1,0 +1,53 @@
+name: Release
+
+# Publica os executáveis sempre que um colaborador:
+#   - publica uma Release no GitHub com tag vX.Y.Z, ou
+#   - envia uma tag vX.Y.Z (git tag v1.2.0 && git push origin v1.2.0).
+# Os apps instalados detectam a nova Release e se atualizam sozinhos.
+on:
+  release:
+    types: [published]
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref }}
+
+      - name: Validar tag
+        shell: powershell
+        run: |
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') { throw "Tag '$env:TAG' inválida. Use vX.Y.Z (ex: v1.2.0)." }
+
+      - name: Compilar PROTech com a versão da tag
+        shell: powershell
+        run: .\build.ps1 -Version $env:TAG
+
+      - name: Criar Release (quando veio de push de tag)
+        shell: bash
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --title "PROTech $TAG" --generate-notes
+          fi
+
+      - name: Anexar executáveis à Release
+        shell: bash
+        run: |
+          gh release upload "$TAG" \
+            dist/PROTech.exe dist/PROTech.exe.sha256 \
+            dist/PROTech-Setup.exe dist/PROTech-Setup.exe.sha256 \
+            --clobber

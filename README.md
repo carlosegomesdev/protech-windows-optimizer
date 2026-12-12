@@ -23,6 +23,7 @@ Baixe o **`PROTech-Setup.exe`** da [última Release](https://github.com/carloseg
 6. **Backup JSON Automático + Reversão em 1 Clique**: Todas as alterações são totalmente reversíveis.
 7. **Modo Eco & Térmico**: preset de 1 clique que reduz a carga, a temperatura e o consumo do hardware: EPP equilibrado, Turbo Boost opcional desligado, EcoQoS para apps em 2º plano, Defender com varreduras limitadas a 20% de CPU, navegadores em modo eficiência e economia de energia em PCIe/USB. Os ajustes de energia (`powercfg`) também entram no backup.
 8. **Monitor de baixo consumo**: os sensores pesados (`nvidia-smi` + WMI) só rodam nas abas Dashboard/Temperaturas, a cada 10 s (30 s na bateria), e o monitor pausa com a janela minimizada, para não manter a GPU RTX acordada.
+9. **Execução na Bandeja**: ao minimizar, o PROTech sai da barra de tarefas e fica na bandeja (ao lado do relógio) com o monitor pausado. Clique no ícone para abrir; o botão direito oferece *Liberar Memória RAM*, *Verificar Atualizações* e *Sair*.
 
 ## Como Recompilar (App + Instalador)
 

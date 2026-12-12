@@ -44,6 +44,12 @@ namespace WinDevOptimizer
 
         // Atualização automática (GitHub Releases)
         private bool _updateChecking;
+
+        // Bandeja do sistema (minimizar -> roda ao lado do relógio)
+        private System.Windows.Forms.NotifyIcon _trayIcon;
+        private bool _trayHintShown;
+        private bool _exiting;
+        private WindowState _lastVisibleState = WindowState.Normal;
         private string _pendingUpdateExe;
         private Version _pendingUpdateVersion;
 
@@ -181,16 +187,22 @@ namespace WinDevOptimizer
                 if (_window.WindowState == WindowState.Minimized)
                 {
                     if (_telemetryTimer != null) _telemetryTimer.Stop();
+                    MinimizeToTray();
                 }
-                else if (_telemetryTimer != null && !_telemetryTimer.IsEnabled)
+                else
                 {
-                    _telemetryTimer.Start();
-                    PollTelemetryAsync(true);
+                    _lastVisibleState = _window.WindowState;
+                    if (_telemetryTimer != null && !_telemetryTimer.IsEnabled)
+                    {
+                        _telemetryTimer.Start();
+                        PollTelemetryAsync(true);
+                    }
                 }
             };
 
             _window.Loaded += delegate
             {
+                InitTrayIcon();
                 StartTelemetry();
                 RefreshEverythingAsync();
                 CheckForUpdatesAsync(false);
@@ -198,6 +210,8 @@ namespace WinDevOptimizer
 
             _window.Closing += delegate
             {
+                _exiting = true;
+                DisposeTrayIcon();
                 if (_telemetryTimer != null) _telemetryTimer.Stop();
                 // Atualização baixada e não aplicada: instala ao fechar (sem reiniciar).
                 if (_pendingUpdateExe != null)
@@ -921,6 +935,105 @@ namespace WinDevOptimizer
         }
 
         // =========================================================================
+        // BANDEJA DO SISTEMA (SYSTEM TRAY)
+        // =========================================================================
+        private void InitTrayIcon()
+        {
+            if (_trayIcon != null) return;
+            try
+            {
+                _trayIcon = new System.Windows.Forms.NotifyIcon();
+                try { _trayIcon.Icon = System.Drawing.Icon.ExtractAssociatedIcon(AutoUpdater.CurrentExePath); }
+                catch { _trayIcon.Icon = System.Drawing.SystemIcons.Application; }
+                _trayIcon.Text = "PROTech v" + AutoUpdater.CurrentVersionText;
+
+                System.Windows.Forms.ContextMenuStrip menu = new System.Windows.Forms.ContextMenuStrip();
+                System.Windows.Forms.ToolStripMenuItem open = new System.Windows.Forms.ToolStripMenuItem("Abrir PROTech");
+                open.Font = new System.Drawing.Font(open.Font, System.Drawing.FontStyle.Bold);
+                open.Click += delegate { RestoreFromTray(); };
+                menu.Items.Add(open);
+                menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+                menu.Items.Add("Liberar Memória RAM", null, delegate { TrayPurgeRam(); });
+                menu.Items.Add("Verificar Atualizações", null, delegate { RestoreFromTray(); CheckForUpdatesAsync(true); });
+                menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+                menu.Items.Add("Sair", null, delegate { _window.Dispatcher.BeginInvoke(new Action(delegate { _window.Close(); })); });
+                _trayIcon.ContextMenuStrip = menu;
+
+                _trayIcon.MouseClick += delegate(object s, System.Windows.Forms.MouseEventArgs e)
+                {
+                    if (e.Button == System.Windows.Forms.MouseButtons.Left) RestoreFromTray();
+                };
+                _trayIcon.BalloonTipClicked += delegate { RestoreFromTray(); };
+                _trayIcon.Visible = false;
+            }
+            catch (Exception ex)
+            {
+                _trayIcon = null;
+                AppendLog("[TRAY] Bandeja indisponível: " + ex.Message);
+            }
+        }
+
+        private void MinimizeToTray()
+        {
+            if (_trayIcon == null || _exiting) return;
+            _window.ShowInTaskbar = false;
+            _window.Hide();
+            _trayIcon.Visible = true;
+            if (!_trayHintShown)
+            {
+                _trayHintShown = true;
+                _trayIcon.ShowBalloonTip(3000, "PROTech continua em execução",
+                    "Ele está na bandeja, ao lado do relógio. Clique no ícone para abrir ou com o botão direito para mais opções.",
+                    System.Windows.Forms.ToolTipIcon.Info);
+            }
+        }
+
+        private void RestoreFromTray()
+        {
+            _window.Dispatcher.BeginInvoke(new Action(delegate
+            {
+                _window.Show();
+                _window.ShowInTaskbar = true;
+                if (_window.WindowState == WindowState.Minimized) _window.WindowState = _lastVisibleState;
+                _window.Activate();
+                if (_trayIcon != null) _trayIcon.Visible = false;
+            }));
+        }
+
+        private void TrayPurgeRam()
+        {
+            if (_isBusy) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string msg;
+                try
+                {
+                    double freed;
+                    msg = NativeWin32.PurgeStandbyAndWorkingSets(out freed);
+                }
+                catch (Exception ex) { msg = "Falha ao liberar memória: " + ex.Message; }
+                AppendLog("[TRAY] " + msg);
+                _window.Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    if (_trayIcon != null && _trayIcon.Visible)
+                        _trayIcon.ShowBalloonTip(3000, "PROTech — Memória RAM", msg, System.Windows.Forms.ToolTipIcon.Info);
+                }));
+            });
+        }
+
+        private void DisposeTrayIcon()
+        {
+            if (_trayIcon == null) return;
+            try
+            {
+                _trayIcon.Visible = false;
+                _trayIcon.Dispose();
+            }
+            catch { }
+            _trayIcon = null;
+        }
+
+        // =========================================================================
         // ATUALIZAÇÃO AUTOMÁTICA (GITHUB RELEASES)
         // =========================================================================
         private void CheckForUpdatesAsync(bool manual)
@@ -1000,6 +1113,15 @@ namespace WinDevOptimizer
             if (_isBusy)
             {
                 SetFooter("PROTech v" + ver + " baixado. Será instalado ao fechar o app.");
+                return;
+            }
+
+            // Na bandeja: avisa com balão em vez de abrir uma caixa de diálogo.
+            if (!_window.IsVisible && _trayIcon != null && _trayIcon.Visible)
+            {
+                _trayIcon.ShowBalloonTip(5000, "PROTech v" + ver + " disponível",
+                    "Atualização baixada e verificada. Será instalada ao sair; ou abra o PROTech > Verificar Atualizações para instalar agora.",
+                    System.Windows.Forms.ToolTipIcon.Info);
                 return;
             }
 

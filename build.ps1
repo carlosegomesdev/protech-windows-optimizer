@@ -60,6 +60,8 @@ $appArgs = @(
     "/reference:`"$wpfDir\WindowsBase.dll`"",
     "/reference:`"$netDir\System.Xaml.dll`"",
     "/reference:`"$netDir\System.Management.dll`"",
+    "/reference:`"$netDir\System.Windows.Forms.dll`"",
+    "/reference:`"$netDir\System.Drawing.dll`"",
     "/reference:`"$netDir\System.ServiceProcess.dll`"",
     "/reference:`"$netDir\System.Web.Extensions.dll`"",
     "/out:`"$appExe`"",
